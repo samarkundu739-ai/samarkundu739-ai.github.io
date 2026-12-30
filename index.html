@@ -187,7 +187,7 @@ else{const bm=await createImageBitmap(f,{imageOrientation:'from-image'}).catch((
 $('#st').textContent=ok+' read, '+bad+' skipped. '+(why||'Check the green circles, then open Results.')}
 $('#one').onchange=e=>{many([...e.target.files]);e.target.value=''};$('#gal').onchange=e=>{many([...e.target.files]);e.target.value=''};
 let sure=0;$('#clr').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();msg('Tap again to remove all scans.');return}results=[];keep();cnt();$('#st').textContent='Removed.'};
-function list(){const d=$('#list');d.innerHTML='';results.forEach((r,i)=>d.append(h('div',{className:'card'},h('b',{textContent:'Sheet '+(i+1)+' · Roll '+r.roll}),h('img',{src:r.img,style:'width:100%;border-radius:8px'}),h('button',{className:'btn alt',textContent:'Remove this scan',onclick:()=>{results.splice(i,1);keep();cnt()}}))))}
+function list(){const d=$('#list');d.innerHTML='';results.forEach((r,i)=>d.append(h('div',{className:'card'},h('b',{textContent:'Sheet '+(i+1)}),h('label',{textContent:'Roll no. (tap to edit)'}),h('input',{value:r.roll,inputMode:'numeric',maxLength:cfg.rd,style:'margin-bottom:8px',onchange:e=>{r.roll=nr(e.target.value);e.target.value=r.roll;keep();msg('Roll number saved.')}}),h('img',{src:r.img,style:'width:100%;border-radius:8px'}),h('button',{className:'btn alt',textContent:'Remove this scan',onclick:()=>{results.splice(i,1);keep();cnt()}}))))}
 /* scans stay on this device until removed */
 const db=new Promise((ok,no)=>{const q=indexedDB.open('omr',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 const store=async m=>(await db).transaction('kv',m).objectStore('kv');
