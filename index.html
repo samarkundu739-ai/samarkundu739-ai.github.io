@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>OMR Studio</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#e0a100">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f6f7f9;--fg:#1d2330;--card:#fff;--bd:#d9dde5;--ac:#e0a100;--ac2:#1d2330;--mu:#667085;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14171d;--fg:#eceff4;--card:#1e222b;--bd:#343a46;--ac2:#eceff4;--mu:#9aa3b2}}
@@ -27,13 +27,15 @@ textarea{min-height:60px;font-family:monospace;letter-spacing:1px}
 canvas{width:100%;border:1px solid var(--bd);border-radius:8px;background:#fff}
 .wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
 td,th{border-bottom:1px solid var(--bd);padding:6px 4px;text-align:center;white-space:nowrap}th{color:var(--mu);font-weight:600}
-td input{width:96px;padding:4px}.kg{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;margin-top:8px}.kc{display:block;margin:0;text-align:center}.kc span{font-size:11px;color:var(--mu)}.kc input{text-align:center;text-transform:uppercase;padding:7px 2px;font-weight:700}
+td input{width:96px;padding:4px}.kr{display:flex;align-items:center;gap:8px;margin-top:8px}.kr span{width:40px;font-size:12px;color:var(--mu)}.kr button{flex:1;max-width:56px;padding:8px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font-weight:700}.kr button.on{background:var(--ac);border-color:var(--ac);color:#1d2330}
 .pick{position:relative;color:#1d2330;font-size:15px}.pick.alt{color:var(--fg)}.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--ac2);color:var(--bg);padding:10px 12px;border-radius:10px;display:none;z-index:9;font-size:13px}
 </style></head><body>
 <header><h1>OMR <span>Studio</span></h1><div class="sub">Create sheets · scan · tally · export to Excel</div></header>
 <nav id="tabs"><button data-t="1" class="on">Sheet</button><button data-t="2">Students</button><button data-t="3">Key</button><button data-t="4">Scan</button><button data-t="5">Results</button></nav>
 <main>
+<div class="card"><label for="ex">Examination (all tabs below show this one)</label><select id="ex"></select>
+<div class="two" id="exbtn"><button class="btn alt" id="exnew">+ New exam</button><button class="btn alt" id="exdel">Delete exam</button></div></div>
 <section id="s1" class="on">
 <div class="card"><label>Exam title</label><input id="title">
 <div class="two"><div><label>Options per question</label><select id="opts"><option>4</option><option>5</option></select></div>
@@ -44,6 +46,7 @@ td input{width:96px;padding:4px}.kg{display:grid;grid-template-columns:repeat(au
 <button class="btn alt" id="add">+ Add subject</button><div class="sub" id="qt"></div></div>
 <button class="btn" id="gen">Generate OMR sheet</button>
 <div id="prev" style="display:none"><canvas id="cv"></canvas><button class="btn" id="pdfsheet">Save sheet as PDF (print on A4)</button><button class="btn alt" id="jpgsheet">Save sheet as JPG</button></div>
+<div class="card"><b>Sheets for several exams</b><div id="pl"></div><button class="btn" id="pdfmany">Save selected sheets as one PDF</button></div>
 </section>
 <section id="s2">
 <div class="card"><b>Add student</b><div class="two"><div><label id="rl">Roll no.</label><input id="sr" inputmode="numeric"></div><div><label>Student name</label><input id="sn"></div></div>
@@ -52,7 +55,7 @@ td input{width:96px;padding:4px}.kg{display:grid;grid-template-columns:repeat(au
 <div class="sub">Excel format: column 1 = Roll No, column 2 = Name (a header row with “Roll” and “Name” is also detected).</div></div>
 <div class="card wrap"><b id="sc">0 students</b><div id="sl"></div></div>
 </section>
-<section id="s3"><div class="card sub">Tap a box next to each question number and type the correct option (A, B, C…). It jumps to the next question automatically.</div><div id="keys"></div></section>
+<section id="s3"><div class="card sub">Tap the correct option for each question. You can select more than one: a student who marks any one of them gets the marks. Marking two or more circles counts as wrong. Tap again to unselect.</div><div id="keys"></div></section>
 <section id="s4">
 <div class="card sub">Hold the phone upright and flat above the sheet, in good light, with all four black corner squares visible. Use the same subjects and settings you used to generate the sheet.</div>
 <label class="btn pick">🖼 Choose a photo of a sheet<input id="one" type="file" accept="image/*"></label>
@@ -74,11 +77,14 @@ const $=s=>document.querySelector(s),W=794,H=1123;
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const x in a){if(x in e)e[x]=a[x];else e.setAttribute(x,a[x])}e.append(...k);return e};
 let cfg={title:'Unit Test',opts:4,rd:9,pos:1,neg:0,subs:[{n:'Physics',q:20},{n:'Chemistry',q:20},{n:'Maths',q:20}],key:[],stu:[]};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('omrcfg2')||'{}'))}catch(e){}
-let results=[];
-const sv=()=>{try{localStorage.setItem('omrcfg2',JSON.stringify(cfg))}catch(e){}};
+let all={cur:'',exams:[]};try{all=JSON.parse(localStorage.getItem('omrcfg3'))||all}catch(e){}
+if(!all.exams.length)all.exams=[{...cfg,id:'e1'}];
+cfg=all.exams.find(e=>e.id==all.cur)||all.exams[0];
+let data={},results=data[cfg.id]=[],busy=0;
+const sv=()=>{all.cur=cfg.id;try{localStorage.setItem('omrcfg3',JSON.stringify(all))}catch(e){}};
 let tt;const msg=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)};
 const tot=()=>cfg.subs.reduce((a,s)=>a+s.q,0);
-function show(n){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id=='s'+n));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==n));if(n==2)rst();if(n==3)rk();if(n==4)cnt();if(n==5)rr()}
+function show(n){$('#exbtn').style.display=n==1?'':'none';document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id=='s'+n));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==n));if(n==2)rst();if(n==3)rk();if(n==4)cnt();if(n==5)rr()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 function rs(){const d=$('#subs');d.innerHTML='';cfg.subs.forEach((s,i)=>d.append(h('div',{className:'row'},
 h('input',{value:s.n,placeholder:'Subject',oninput:e=>{s.n=e.target.value;sv()}}),
@@ -88,9 +94,25 @@ $('#add').onclick=()=>{cfg.subs.push({n:'Subject '+(cfg.subs.length+1),q:10});rs
 $('#rd').value=cfg.rd;$('#rd').onchange=e=>{cfg.rd=+e.target.value;sv();$('#prev').style.display='none';rl()};
 const rl=()=>{$('#rl').textContent='Roll no. ('+cfg.rd+' digits)';$('#sr').maxLength=cfg.rd};
 $('#title').value=cfg.title;$('#opts').value=cfg.opts;$('#pos').value=cfg.pos;$('#neg').value=cfg.neg;
-$('#title').oninput=e=>{cfg.title=e.target.value;sv()};$('#opts').onchange=e=>{cfg.opts=+e.target.value;sv()};
+$('#title').oninput=e=>{cfg.title=e.target.value;sv();exl()};$('#opts').onchange=e=>{cfg.opts=+e.target.value;sv()};
 $('#pos').oninput=e=>{cfg.pos=+e.target.value||0;sv()};$('#neg').oninput=e=>{cfg.neg=+e.target.value||0;sv()};
 rs();rl();
+/* exams */
+const skip=new Set();
+const nm=e=>e.title.trim()||'Untitled exam';
+function exl(){const x=$('#ex');x.innerHTML='';all.exams.forEach(e=>x.append(h('option',{value:e.id,textContent:nm(e)})));x.value=cfg.id;
+const d=$('#pl');d.innerHTML='';all.exams.forEach(e=>d.append(h('label',{style:'display:flex;gap:8px;align-items:center;font-size:14px;color:var(--fg)'},h('input',{type:'checkbox',checked:!skip.has(e.id),style:'width:auto',onchange:v=>{v.target.checked?skip.delete(e.id):skip.add(e.id)}}),nm(e))))}
+function use(e){cfg=e;results=data[e.id]||=[];sv();$('#title').value=e.title;$('#opts').value=e.opts;$('#rd').value=e.rd;$('#pos').value=e.pos;$('#neg').value=e.neg;rs();rl();exl();$('#prev').style.display='none';$('#st').textContent='';show($('#tabs .on').dataset.t)}
+const wait=()=>{if(busy)msg('Wait until scanning finishes.');return busy};
+$('#ex').onchange=v=>{if(wait()){v.target.value=cfg.id;return}use(all.exams.find(e=>e.id==v.target.value))};
+$('#exnew').onclick=()=>{if(wait())return;const e={...cfg,id:'e'+Date.now(),title:'Exam '+(all.exams.length+1),subs:cfg.subs.map(x=>({...x})),key:[],stu:[]};all.exams.push(e);use(e);msg('New exam added. Set its title and subjects in the Sheet tab.')};
+let dz=0,dw='';$('#exdel').onclick=()=>{if(wait())return;if(all.exams.length<2){msg('At least one exam is needed.');return}
+if(dw!=cfg.id||Date.now()-dz>4000){dz=Date.now();dw=cfg.id;msg('Tap again to delete “'+nm(cfg)+'” with its students, key and scans.');return}
+delete data[cfg.id];all.exams=all.exams.filter(e=>e!==cfg);use(all.exams[0]);keep()};
+$('#pdfmany').onclick=()=>{const es=all.exams.filter(e=>!skip.has(e.id));if(!es.length){msg('Select at least one exam.');return}
+const p=pdf(),c=document.createElement('canvas'),long=[];let n=0;es.forEach(e=>{if(draw(c,e).col>3){long.push(nm(e));return}if(n++)p.addPage();p.addImage(c.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST')});
+if(long.length)msg('Left out (too many questions): '+long.join(', '));if(n)out('OMR_sheets.pdf',p.output('blob'))};
+exl();
 /* students */
 const nr=v=>{v=String(v==null?'':v).trim().replace(/\.0+$/,'');return/^\d+$/.test(v)?v.padStart(cfg.rd,'0'):v};
 function addS(r,n){r=nr(r);if(!r)return;const i=cfg.stu.findIndex(s=>s.roll==r);if(i>=0)cfg.stu[i].name=n;else cfg.stu.push({roll:r,name:n});sv()}
@@ -101,10 +123,11 @@ $('#sadd').onclick=()=>{const r=nr($('#sr').value);if(!/^\d+$/.test(r)||r.length
 $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
 const hd=(rows[0]||[]).map(x=>String(x).toLowerCase()),a=hd.findIndex(x=>x.includes('roll')),b=hd.findIndex(x=>x.includes('name'));let rc=0,nc=1,ri=0;if(a>=0&&b>=0){rc=a;nc=b;ri=1}
 let n=0;rows.slice(ri).forEach(r=>{if(nr(r[rc])){addS(r[rc],String(r[nc]).trim());n++}});msg(n+' students imported.');rst()}catch(x){msg('Could not read that file.')}};
-/* key */
-function rk(){const d=$('#keys');d.innerHTML='';let g=0;const ins=[],L=String.fromCharCode(64+cfg.opts);
-cfg.subs.forEach(s=>{const gr=h('div',{className:'kg'});for(let i=0;i<s.q;i++){const q=g++,inp=h('input',{maxLength:1,value:cfg.key[q]||'',autocapitalize:'characters',oninput:e=>{let v=e.target.value.toUpperCase();if(v<'A'||v>L)v='';e.target.value=v;cfg.key[q]=v;sv();if(v&&ins[q+1])ins[q+1].focus()}});ins[q]=inp;gr.append(h('label',{className:'kc'},h('span',{textContent:'Q'+(q+1)}),inp))}
-d.append(h('div',{className:'card'},h('b',{textContent:s.n}),gr))})}
+/* key: each question holds every accepted letter, e.g. "AC" */
+function rk(){const d=$('#keys');d.innerHTML='';let g=0;const ls=[...'ABCDE'.slice(0,cfg.opts)];
+cfg.subs.forEach(s=>{const card=h('div',{className:'card'},h('b',{textContent:s.n}));for(let i=0;i<s.q;i++){const q=g++,row=h('div',{className:'kr'},h('span',{textContent:'Q'+(q+1)}));
+ls.forEach(l=>{const on=()=>String(cfg.key[q]||'').includes(l),b=h('button',{type:'button',textContent:l,className:on()?'on':'',onclick:()=>{const k=String(cfg.key[q]||'');cfg.key[q]=on()?k.replace(l,''):[...k+l].sort().join('');sv();b.className=on()?'on':'';b.setAttribute('aria-pressed',on())}});b.setAttribute('aria-pressed',on());row.append(b)});card.append(row)}
+d.append(card)})}
 /* sheet */
 function layout(c){const B=[],T=[],O=c.opts,n=c.subs.reduce((a,s)=>a+s.q,0),M=n<=100?25:n<=120?30:40,it=[],pl=[];let col=0,row=0,inCol=0,max=1,g=0;
 c.subs.forEach(s=>{it.push({hd:s.n});for(let i=0;i<s.q;i++)it.push({g:g++})});
@@ -130,8 +153,8 @@ async function out(name,blob,share){
 if(share&&navigator.canShare){const f=new File([blob],name,{type:blob.type});try{if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name=='AbortError')return}}
 const u=URL.createObjectURL(blob),l=h('a',{href:u,download:name});document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);msg(name+' sent to Downloads.')}
 const pdf=()=>new window.jspdf.jsPDF({unit:'mm',format:'a4'});
-$('#pdfsheet').onclick=()=>{const p=pdf();p.addImage($('#cv').toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');out('OMR_sheet.pdf',p.output('blob'))};
-$('#jpgsheet').onclick=()=>$('#cv').toBlob(b=>out('OMR_sheet.jpg',b),'image/jpeg',.95);
+$('#pdfsheet').onclick=()=>{const p=pdf();p.addImage($('#cv').toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST');out(fn()+'_sheet.pdf',p.output('blob'))};
+$('#jpgsheet').onclick=()=>$('#cv').toBlob(b=>out(fn()+'_sheet.jpg',b),'image/jpeg',.95);
 function cnt(){list();$('#cnt').textContent=results.length+' sheet'+(results.length==1?'':'s')+' scanned'}
 /* scan */
 async function scan(src){
@@ -179,28 +202,28 @@ g.strokeStyle='#0a0';g.lineWidth=Math.max(2,w/450);const rad=len(C[0],C[1])/724*
 marked.forEach(b=>{const p=P(b.x,b.y);g.beginPath();g.arc(p[0],p[1],rad,0,6.2832);g.stroke()});
 C.forEach(p=>g.strokeRect(p[0]-rad*2,p[1]-rad*2,rad*4,rad*4));
 return{roll,ans,img:cv.toDataURL('image/jpeg',.7),iw:w,ih:hh}}
-async function many(files){let ok=0,bad=0,why='';const add=async(src,lb)=>{$('#st').textContent='Reading '+lb+'…';await new Promise(r=>setTimeout(r,20));try{results.push(await scan(src));ok++;keep();cnt()}catch(e){bad++;why=lb+': '+(e.message||e);msg('Skipped '+why)}};
+async function many(files){if(wait())return;busy=1;$('#ex').disabled=true;let ok=0,bad=0,why='';const add=async(src,lb)=>{$('#st').textContent='Reading '+lb+'…';await new Promise(r=>setTimeout(r,20));try{results.push(await scan(src));ok++;keep();cnt()}catch(e){bad++;why=lb+': '+(e.message||e);msg('Skipped '+why)}};
 for(const f of files){try{if(f.type=='application/pdf'||/\.pdf$/i.test(f.name)){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const pd=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
 for(let p=1;p<=pd.numPages;p++){const pg=await pd.getPage(p),v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1000/v0.width}),c=document.createElement('canvas');c.width=1000;c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;await add(c,f.name+' p'+p)}}
 else{const bm=await createImageBitmap(f,{imageOrientation:'from-image'}).catch(()=>createImageBitmap(f));await add(bm,f.name)}}catch(e){bad++;msg('Could not open '+f.name)}}
-$('#st').textContent=ok+' read, '+bad+' skipped. '+(why||'Check the green circles, then open Results.')}
+$('#st').textContent=ok+' read, '+bad+' skipped. '+(why||'Check the green circles, then open Results.');busy=0;$('#ex').disabled=false}
 $('#one').onchange=e=>{many([...e.target.files]);e.target.value=''};$('#gal').onchange=e=>{many([...e.target.files]);e.target.value=''};
 let sure=0;$('#clr').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();msg('Tap again to remove all scans.');return}results=[];keep();cnt();$('#st').textContent='Removed.'};
 function list(){const d=$('#list');d.innerHTML='';results.forEach((r,i)=>d.append(h('div',{className:'card'},h('b',{textContent:'Sheet '+(i+1)}),h('label',{textContent:'Roll no. (tap to edit)'}),h('input',{value:r.roll,inputMode:'numeric',maxLength:cfg.rd,style:'margin-bottom:8px',onchange:e=>{r.roll=nr(e.target.value);e.target.value=r.roll;keep();msg('Roll number saved.')}}),h('img',{src:r.img,style:'width:100%;border-radius:8px'}),h('button',{className:'btn alt',textContent:'Remove this scan',onclick:()=>{results.splice(i,1);keep();cnt()}}))))}
 /* scans stay on this device until removed */
 const db=new Promise((ok,no)=>{const q=indexedDB.open('omr',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 const store=async m=>(await db).transaction('kv',m).objectStore('kv');
-async function keep(){try{const t=await store('readwrite');t.put(results,'scans');t.transaction.onabort=()=>msg('Phone storage is full. New scans may not be kept.')}catch(e){msg('Scans cannot be saved in this browser.')}}
-(async()=>{try{const q=(await store('readonly')).get('scans');q.onsuccess=()=>{results=(q.result||[]).concat(results);cnt()}}catch(e){}})();
+async function keep(){try{const t=await store('readwrite');t.put(data,'scans2');t.transaction.onabort=()=>msg('Phone storage is full. New scans may not be kept.')}catch(e){msg('Scans cannot be saved in this browser.')}}
+(async()=>{try{const t=await store('readonly'),q=t.get('scans2'),old=t.get('scans');t.transaction.oncomplete=()=>{const saved=q.result||{e1:old.result||[]};for(const id in saved)if(all.exams.some(e=>e.id==id))data[id]=saved[id].concat(data[id]||[]);results=data[cfg.id]||=[];cnt()}}catch(e){}})();
 $('#pdfscan').onclick=()=>{if(!results.length){msg('No scans yet.');return}const p=pdf();
 results.forEach((r,i)=>{if(i)p.addPage();let ww=210,h2=210*r.ih/r.iw;if(h2>285){h2=285;ww=285*r.iw/r.ih}p.addImage(r.img,'JPEG',(210-ww)/2,0,ww,h2);p.setFontSize(9);p.text('Sheet '+(i+1)+' · Roll '+r.roll,5,293)});
-out('Scanned_OMR_sheets.pdf',p.output('blob'))};
+out(fn()+'_scans.pdf',p.output('blob'))};
 /* tally */
 const stu=r=>cfg.stu.find(s=>s.roll==r.roll);
 function tally(r){let off=0;return cfg.subs.map(s=>{let c=0,w=0,b=0;const det=[];
 for(let i=0;i<s.q;i++){const a=r.ans[off+i],kk=cfg.key[off+i];let t='-';
-if(a&&kk){if(a==kk){c++;t=a+' ✓'}else{w++;t=(a=='*'?'Multi':a)+' ✗'}}else if(a){b++;t=(a=='*'?'Multi':a)+' ?'}else b++;det.push(t)}
+if(a&&kk){if(a.length==1&&kk.includes(a)){c++;t=a+' ✓'}else{w++;t=(a=='*'?'Multi':a)+' ✗'}}else if(a){b++;t=(a=='*'?'Multi':a)+' ?'}else b++;det.push(t)}
 off+=s.q;return{c,w,b,det,sc:c*cfg.pos-w*cfg.neg}})}
 const sumT=t=>t.reduce((a,x)=>a+x.sc,0);
 function rr(){const d=$('#res');d.innerHTML='';if(!results.length&&!cfg.stu.length){d.textContent='No sheets scanned yet.';return}
@@ -217,11 +240,12 @@ const sm=[['Roll','Name',...cfg.subs.flatMap(s=>[s.n+' Correct',s.n+' Wrong',s.n
 results.forEach((r,i)=>{const st=stu(r);sm.push([r.roll,st?st.name:'',...T[i].flatMap(t=>[t.c,t.w,t.b,t.sc]),sumT(T[i]),st?'Present':'Not registered'])});
 cfg.stu.filter(s=>!results.some(r=>r.roll==s.roll)).forEach(s=>sm.push([s.roll,s.name,...cfg.subs.flatMap(()=>['','','','']),'','Absent']));
 XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sm),'Summary');let off=0;
-cfg.subs.forEach((s,j)=>{const qs=Array.from({length:s.q},(_,i)=>off+i),rows=[['Roll','Name',...qs.map(q=>'Q'+(q+1)),'Correct','Wrong','Blank','Score'],['KEY','',...qs.map(q=>cfg.key[q]||''),'','','','']];
+cfg.subs.forEach((s,j)=>{const qs=Array.from({length:s.q},(_,i)=>off+i),rows=[['Roll','Name',...qs.map(q=>'Q'+(q+1)),'Correct','Wrong','Blank','Score'],['KEY','',...qs.map(q=>[...(cfg.key[q]||'')].join('/')),'','','','']];
 results.forEach((r,i)=>{const t=T[i][j],st=stu(r);rows.push([r.roll,st?st.name:'',...t.det,t.c,t.w,t.b,t.sc])});off+=s.q;
 XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),((j+1)+'-'+s.n.replace(/[\\\/?*\[\]:]/g,'')).slice(0,31))});
 return new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-const xe=sh=>{if(!results.length){msg('Scan some sheets first.');return}out('OMR_results.xlsx',xl(),sh)};
+const fn=()=>nm(cfg).replace(/[\\\/:*?"<>|]/g,'').replace(/\s+/g,'_')||'OMR';
+const xe=sh=>{if(!results.length){msg('Scan some sheets first.');return}out(fn()+'_results.xlsx',xl(),sh)};
 $('#xls').onclick=()=>xe(false);$('#shr').onclick=()=>xe(true);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
